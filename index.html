@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPI &amp; Card Decline Explainer + Retry Lab | Unofficial Concept for Juspay</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --subtle: #f1f5f9;
+      --border: #e2e8f0; --border-strong: #cbd5e1;
+      --text: #0f172a; --muted: #475569; --soft: #64748b;
+      --accent: #2563eb; --accent-soft: rgba(37, 99, 235, 0.08);
+      --ok: #059669; --ok-soft: rgba(5, 150, 105, 0.1);
+      --warn: #b45309; --warn-soft: rgba(180, 83, 9, 0.12);
+      --bad: #dc2626; --bad-soft: rgba(220, 38, 38, 0.1);
+    }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 22px 18px 44px; }
+    .note-hero {
+      background: #0f172a; color: #f8fafc; border-left: 4px solid #60a5fa;
+      border-radius: 10px; padding: 16px 20px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    }
+    .note-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .note-eyebrow { font-size: 11.5px; font-weight: 700; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.05em; }
+    .note-tag { font-size: 12px; color: #cbd5e1; background: rgba(255,255,255,0.08); padding: 2px 10px; border-radius: 999px; }
+    .note-body { margin: 0; font-size: 14px; color: #f1f5f9; line-height: 1.55; }
+    .controls-bar { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+    .title-block h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .title-block p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .seg-group { display: inline-flex; background: var(--subtle); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .seg-btn { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; padding: 6px 11px; border-radius: 6px; cursor: pointer; }
+    .seg-btn.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+    .summary-strip { margin-top: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; }
+    .metric-label { font-size: 12px; color: var(--soft); margin-bottom: 4px; }
+    .metric-val { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-bad { background: var(--bad-soft); color: var(--bad); }
+    .pill-info { background: var(--accent-soft); color: var(--accent); }
+    .grid-main { margin-top: 16px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: start; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .card-head {
+      padding: 11px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--subtle); font-weight: 600; font-size: 13px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-size: 11.5px; color: var(--soft); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--border); background: #fafbfc; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr.tx-row { cursor: pointer; }
+    tr.tx-row:hover { background: #f8fafc; }
+    tr.tx-row.selected { background: var(--accent-soft); }
+    .detail-body { padding: 16px; }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kv-box { background: var(--subtle); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
+    .kv-k { font-size: 11px; color: var(--soft); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kv-v { font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+    .advice { padding: 12px 14px; border-radius: 8px; background: var(--accent-soft); border: 1px solid rgba(37,99,235,0.22); font-size: 13px; margin-bottom: 12px; }
+    .event-list { display: flex; flex-direction: column; gap: 8px; }
+    .ev { border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+    .ev-ok { background: #f0fdf4; border-color: #bbf7d0; }
+    .ev-drop { background: #f8fafc; opacity: 0.85; }
+    .ev-bad { background: #fef2f2; border-color: #fecaca; }
+    .footer { margin-top: 18px; font-size: 12px; color: var(--soft); text-align: center; }
+    @media (max-width: 860px) {
+      .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-main { grid-template-columns: 1fr; }
+      .kv-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="note-hero" aria-label="Prototype note">
+      <div class="note-top">
+        <span class="note-eyebrow">Prototype Note</span>
+        <span class="note-tag">Unofficial Concept for Juspay by Khushboo Malik</span>
+      </div>
+      <p class="note-body">
+        I was going through Juspay's payment orchestration flows and realized that mapping raw UPI and card decline codes to plain retry advice with duplicate webhook guards would cut merchant debugging time right inside the dashboard. So I built a quick prototype on sample data to show how that works. Would love your feedback!
+      </p>
+    </section>
+
+    <div class="controls-bar">
+      <div class="title-block">
+        <h1>UPI &amp; Card Decline Explainer + Retry Lab</h1>
+        <p>Raw decline code translation, safe retry windows, and idempotent callback handling</p>
+      </div>
+      <div class="seg-group" role="tablist" aria-label="Orchestrator mode">
+        <button class="seg-btn active" data-mode="guarded">Idempotent Advisor</button>
+        <button class="seg-btn" data-mode="naive">Raw Retry Mode</button>
+      </div>
+    </div>
+
+    <section class="summary-strip" id="summaryStrip"></section>
+
+    <div class="grid-main">
+      <div class="card">
+        <div class="card-head">
+          <span>Sample Declined &amp; Retried Payments</span>
+          <span class="mono" style="font-size:11.5px;color:var(--soft);">jp_key_••••(masked)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Rail / Code</th>
+                <th>Amount</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="txBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span id="detailTitle">Merchant Explainer</span>
+          <span id="detailPill" class="pill pill-info">Ready</span>
+        </div>
+        <div class="detail-body" id="detailBody"></div>
+      </div>
+    </div>
+
+    <p class="footer">Synthetic UPI/card decline payloads with masked merchant keys only. Unofficial concept by Khushboo Malik for Juspay.</p>
+  </div>
+
+  <script>
+    const TXS = [
+      {
+        id: "ORD-6102",
+        rail: "UPI (NPCI)",
+        code: "U30",
+        amount: "₹1,450",
+        reason: "Customer's bank debit timed out or balance check failed temporarily.",
+        retryRule: "Retry once after 10 min OR prompt alternate VPA / card.",
+        guardedAction: "Smart Switch",
+        naiveAction: "Blind Retry x3",
+        cls: "pill-warn",
+        events: [
+          { label: "ORDER_CHARGED (seq=1)", key: "ORD-6102:1:tx90", guarded: "CHARGED ₹1,450 once", naive: "CHARGED ₹1,450", state: "ok" },
+          { label: "CALLBACK_RETRY (seq=1 dup)", key: "ORD-6102:1:tx90", guarded: "DEDUPED safely", naive: "DOUBLE BOOKED!", state: "drop" }
+        ]
+      },
+      {
+        id: "ORD-6118",
+        rail: "UPI (NPCI)",
+        code: "ZM",
+        amount: "₹899",
+        reason: "Invalid UPI PIN entered by customer. Retrying silently will always fail.",
+        retryRule: "Do NOT auto-retry. Ask customer to re-enter PIN on checkout sheet.",
+        guardedAction: "Hard Stop -> Prompt",
+        naiveAction: "Auto-Retry Loop",
+        cls: "pill-bad",
+        events: [
+          { label: "AUTH_FAILED (ZM)", key: "ORD-6118:1:tx94", guarded: "Surfaced plain PIN message", naive: "Raw code ZM shown", state: "bad" },
+          { label: "AUTO_RETRY_CHECK", key: "ORD-6118:2:guard", guarded: "Blocked wasted bank call", naive: "Fired 2 useless retries", state: "drop" }
+        ]
+      },
+      {
+        id: "ORD-6145",
+        rail: "Card (Issuer)",
+        code: "91",
+        amount: "₹4,200",
+        reason: "Issuer switch unreachable (temporary bank downtime).",
+        retryRule: "Fail over to secondary acquiring gateway immediately (within 400ms).",
+        guardedAction: "PG Failover",
+        naiveAction: "Hard Fail",
+        cls: "pill-ok",
+        events: [
+          { label: "PG_PRIMARY_91", key: "ORD-6145:1:pg1", guarded: "Routed to PG_BACKUP", naive: "Abandoned checkout", state: "ok" },
+          { label: "PG_BACKUP_CAPTURED", key: "ORD-6145:2:pg2", guarded: "SETTLED ₹4,200", naive: "Lost revenue", state: "ok" }
+        ]
+      },
+      {
+        id: "ORD-6170",
+        rail: "UPI (NPCI)",
+        code: "U16",
+        amount: "₹2,100",
+        reason: "Risk threshold triggered by issuer bank.",
+        retryRule: "Do NOT retry same rail. Offer card with 3DS authentication.",
+        guardedAction: "Offer 3DS Card",
+        naiveAction: "Retried UPI",
+        cls: "pill-warn",
+        events: [
+          { label: "RISK_DECLINE (U16)", key: "ORD-6170:1:tx98", guarded: "Suggested 3DS card fallback", naive: "Blocked silently", state: "drop" }
+        ]
+      }
+    ];
+
+    let mode = "guarded";
+    let selectedId = TXS[0].id;
+
+    function render() {
+      const guarded = mode === "guarded";
+      document.getElementById("summaryStrip").innerHTML = `
+        <div class="metric-card">
+          <div class="metric-label">Wasted Retries Avoided</div>
+          <div class="metric-val">${guarded ? "4" : "0"} <span class="pill ${guarded ? "pill-ok" : "pill-bad"}">${guarded ? "Code-aware" : "Blind loop"}</span></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Duplicate Ledger Writes</div>
+          <div class="metric-val">${guarded ? "0" : "1"} <span class="pill ${guarded ? "pill-ok" : "pill-bad"}">${guarded ? "Exact once" : "₹1,450 drift"}</span></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">PG Failover Recoveries</div>
+          <div class="metric-val">${guarded ? "₹4,200" : "₹0"} <span class="pill pill-info">Issuer 91</span></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Merchant Support Clarity</div>
+          <div class="metric-val">${guarded ? "4 / 4" : "0 / 4"} <span class="pill pill-ok">Plain English</span></div>
+        </div>
+      `;
+
+      document.getElementById("txBody").innerHTML = TXS.map(t => `
+        <tr class="tx-row ${t.id === selectedId ? "selected" : ""}" data-id="${t.id}">
+          <td><strong>${t.id}</strong></td>
+          <td><span class="mono" style="font-size:12px;font-weight:700;">${t.code}</span> <span style="font-size:11.5px;color:var(--soft);">${t.rail}</span></td>
+          <td class="mono">${t.amount}</td>
+          <td><span class="pill ${guarded ? t.cls : "pill-bad"}">${guarded ? t.guardedAction : t.naiveAction}</span></td>
+        </tr>
+      `).join("");
+
+      const active = TXS.find(x => x.id === selectedId);
+      document.getElementById("detailTitle").textContent = `${active.id} · Code ${active.code}`;
+      document.getElementById("detailPill").textContent = guarded ? active.guardedAction : active.naiveAction;
+      document.getElementById("detailPill").className = `pill ${guarded ? active.cls : "pill-bad"}`;
+
+      document.getElementById("detailBody").innerHTML = `
+        <div class="advice">
+          <strong>Plain reason:</strong> ${active.reason}<br/>
+          <strong>Recommended action:</strong> ${active.retryRule}
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box"><div class="kv-k">Rail &amp; Raw Code</div><div class="kv-v mono">${active.rail} / ${active.code}</div></div>
+          <div class="kv-box"><div class="kv-k">Order Amount</div><div class="kv-v mono">${active.amount}</div></div>
+        </div>
+        <div class="event-list">
+          ${active.events.map(ev => `
+            <div class="ev ${guarded ? (ev.state === "ok" ? "ev-ok" : ev.state === "bad" ? "ev-bad" : "ev-drop") : (ev.naive.includes("DOUBLE") || ev.naive.includes("Lost") ? "ev-bad" : "ev-drop")}">
+              <div>
+                <div style="font-weight:600;">${ev.label}</div>
+                <div class="mono" style="font-size:11px;color:var(--soft);">key=${ev.key}</div>
+              </div>
+              <div style="font-weight:600;text-align:right;">${guarded ? ev.guarded : ev.naive}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      document.querySelectorAll(".tx-row").forEach(r => {
+        r.onclick = () => { selectedId = r.dataset.id; render(); };
+      });
+    }
+
+    document.querySelectorAll(".seg-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        mode = btn.dataset.mode;
+        render();
+      };
+    });
+
+    render();
+  </script>
+</body>
+</html>
